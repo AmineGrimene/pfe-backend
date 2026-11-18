@@ -1,0 +1,315 @@
+{
+  "info": {
+    "name": "CRA - Authentification backend",
+    "description": "Scénarios manuels. Créer un environnement Postman local (baseUrl, activeEmail, disabledEmail) et les secrets Vault cra-active-password et cra-disabled-password. Exécuter les requêtes dans l’ordre après création explicite des comptes. accessToken est enregistré dans l’environnement local. Ne jamais exporter ni committer cet environnement avec ses tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "activeEmail",
+      "value": ""
+    },
+    {
+      "key": "disabledEmail",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Login réussi (compte actif COLLABORATEUR)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/login",
+        "description": "Prérequis : compte actif COLLABORATEUR créé manuellement. Sélectionner un environnement local avant exécution. Le token obtenu sert à /me et au contrôle 403.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{activeEmail}}\",\n  \"password\": \"{{$vault:cra-active-password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Contrat de connexion\", () => { pm.expect(data.tokenType).to.eql(\"Bearer\"); pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.expiresIn).to.eql(900); pm.expect(data.user.role).to.eql(\"COLLABORATEUR\"); pm.expect(data.user).not.to.have.property(\"password\"); });",
+              "  pm.environment.set(\"accessToken\", data.accessToken);",
+              "  pm.environment.set(\"expectedUserId\", String(data.user.id));",
+              "} else { pm.environment.unset(\"accessToken\"); pm.environment.unset(\"expectedUserId\"); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Profil authentifié",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) { const user = pm.response.json(); pm.test(\"Profil sans mot de passe\", () => { pm.expect(user).not.to.have.property(\"password\"); pm.expect(String(user.id)).to.eql(pm.environment.get(\"expectedUserId\")); }); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Mauvais mot de passe",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{activeEmail}}\",\n  \"password\": \"deliberately-wrong-test-password\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Compte désactivé",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/login",
+        "description": "Prérequis : compte créé avec active=false et son vrai mot de passe. Même réponse qu’un mot de passe incorrect.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{disabledEmail}}\",\n  \"password\": \"{{$vault:cra-disabled-password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - JWT absent",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - JWT invalide",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer invalid.jwt.value"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_TOKEN\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Accès admin interdit au COLLABORATEUR",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/admin/access-check",
+        "description": "Contrôle de la règle de sécurité sur /api/admin/**. Cette URL n’est pas un endpoint métier. Le filtre doit refuser le COLLABORATEUR avant le routage. Un ADMIN obtiendrait 404 car aucun contrôleur n’est implémenté à cette URL."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Validation de requête",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"invalid\",\n  \"password\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_REQUEST\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - JWT expiré (après attente)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/auth/me",
+        "description": "Exécuter séparément après expiration du token (15 minutes + tolérance d’horloge de 60 secondes). Ne pas inclure dans un run immédiat de la collection."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Code erreur\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_TOKEN\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
