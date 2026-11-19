@@ -16,7 +16,6 @@ public class User
     @Enumerated(EnumType.ORDINAL)
     private Role role;
     private boolean active;
-    // User manager;
 
     public String getPassword() {
         return password;

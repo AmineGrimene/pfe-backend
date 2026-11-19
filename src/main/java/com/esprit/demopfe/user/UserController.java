@@ -1,0 +1,44 @@
+package com.esprit.demopfe.user;
+
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/admin/users")
+public class UserController {
+    private final UserService users;
+
+    public UserController(UserService users) {
+        this.users = users;
+    }
+
+    @GetMapping
+    public List<UserResponse> list() {
+        return users.list();
+    }
+
+    @PostMapping
+    public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest request,
+                                               @AuthenticationPrincipal Jwt jwt) {
+        UserResponse user = users.create(request, Long.parseLong(jwt.getSubject()));
+        return ResponseEntity.created(URI.create("/api/admin/users/" + user.id())).body(user);
+    }
+
+    @PutMapping("/{id}")
+    public UserResponse update(@PathVariable long id, @Valid @RequestBody UpdateUserRequest request,
+                               @AuthenticationPrincipal Jwt jwt) {
+        return users.update(id, request, Long.parseLong(jwt.getSubject()));
+    }
+
+    @PatchMapping("/{id}/status")
+    public UserResponse updateStatus(@PathVariable long id,
+                                     @Valid @RequestBody UpdateUserStatusRequest request,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        return users.updateStatus(id, request, Long.parseLong(jwt.getSubject()));
+    }
+}

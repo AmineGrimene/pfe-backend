@@ -19,7 +19,7 @@ public class AuthService implements UserDetailsService {
     }
 
     public User loadEligibleAccountByEmail(String email) {
-        var matches = users.findAllByEmailIgnoreCase(email.strip());
+        var matches = users.findAllByNormalizedEmail(email.strip());
         if (matches.size() != 1) {
             throw new BadCredentialsException("Invalid credentials");
         }

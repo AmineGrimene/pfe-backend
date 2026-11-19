@@ -7,11 +7,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
@@ -22,14 +20,12 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -81,31 +77,10 @@ public class AuthController {
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
-    @RestControllerAdvice
-    static class ErrorHandler {
-        record ErrorResponse(String code, String message) {}
-
-        @ExceptionHandler(AuthenticationException.class)
-        ResponseEntity<ErrorResponse> authentication() {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(new ErrorResponse("INVALID_CREDENTIALS", "Identifiants invalides."));
-        }
-
-        @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
-        ResponseEntity<ErrorResponse> validation() {
-            return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_REQUEST", "Requete invalide."));
-        }
-
-        @ExceptionHandler(AccessDeniedException.class)
-        ResponseEntity<ErrorResponse> forbidden() {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(new ErrorResponse("ACCESS_DENIED", "Acces interdit."));
-        }
-
-        @ExceptionHandler(DataAccessException.class)
-        ResponseEntity<ErrorResponse> unavailable() {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(new ErrorResponse("SERVICE_UNAVAILABLE", "Service temporairement indisponible."));
-        }
+    // Local to /api/auth: invalid credentials must remain 401, never a generic 500.
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> authenticationFailed() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Identifiants invalides."));
     }
 }

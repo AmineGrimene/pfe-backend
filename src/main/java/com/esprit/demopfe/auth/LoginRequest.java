@@ -13,8 +13,12 @@ public record LoginRequest(@NotBlank @Email @Size(max = 254) String email,
         return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
 
+
     @Override
     public String toString() {
+
         return "LoginRequest[credentials redacted]";
     }
 }
+
+

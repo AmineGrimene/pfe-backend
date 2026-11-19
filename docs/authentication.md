@@ -1,5 +1,7 @@
 # Authentification CRA : implementation et verification manuelle
 
+> Document historique de la premiere implementation. Pour les classes et la gestion des erreurs actuelles apres simplification, voir [backend-audit.md](backend-audit.md). Les anciens codes d'erreur du controleur et les informations historiques sur les comptes ou contraintes ne decrivent pas necessairement l'etat actuel. La collection Postman existante n'a pas ete actualisee pendant l'audit.
+
 ## Perimetre
 
 Backend uniquement. Aucun changement du frontend, aucune migration, aucun compte cree pendant cette intervention. Pas de suite JUnit/Mockito/E2E ajoutee. Le test `contextLoads` existant n'a pas ete execute.
