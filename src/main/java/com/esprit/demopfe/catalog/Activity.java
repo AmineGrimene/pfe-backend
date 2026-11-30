@@ -2,6 +2,8 @@ package com.esprit.demopfe.catalog;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -25,6 +27,10 @@ public class Activity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 16)
+    private ActivityType type = ActivityType.TRAVAIL;
+
     protected Activity() {
     }
 
@@ -45,7 +51,11 @@ public class Activity {
         return active;
     }
 
-    CatalogResponse toResponse() {
-        return new CatalogResponse(id, name, description, active);
+    public ActivityType getType() {
+        return type;
+    }
+
+    ActivityResponse toResponse() {
+        return new ActivityResponse(id, name, description, active, type);
     }
 }

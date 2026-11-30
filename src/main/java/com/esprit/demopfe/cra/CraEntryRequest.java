@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import org.hibernate.validator.constraints.CodePointLength;
 
 public record CraEntryRequest(@NotNull LocalDate date,
-                              @NotNull @Positive Long projectId,
+                              @Positive Long projectId,
                               @NotNull @Positive Long activityId,
                               @NotNull BigDecimal fraction,
                               @CodePointLength(max = 1000) String comment) {

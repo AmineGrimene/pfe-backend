@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,28 +24,28 @@ public class ActivityController {
     }
 
     @GetMapping("/api/activities")
-    public List<CatalogResponse> listActive() {
-        return service.listActive();
+    public List<ActivityResponse> listActive(@RequestParam(defaultValue = "TRAVAIL") ActivityType type) {
+        return service.listActive(type);
     }
 
     @GetMapping(ADMIN_PATH)
-    public List<CatalogResponse> listAll() {
+    public List<ActivityResponse> listAll() {
         return service.listAll();
     }
 
     @PostMapping(ADMIN_PATH)
-    public ResponseEntity<CatalogResponse> create(@Valid @RequestBody CatalogRequest request) {
-        CatalogResponse entry = service.create(request);
+    public ResponseEntity<ActivityResponse> create(@Valid @RequestBody CatalogRequest request) {
+        ActivityResponse entry = service.create(request);
         return ResponseEntity.created(URI.create(ADMIN_PATH + "/" + entry.id())).body(entry);
     }
 
     @PutMapping(ADMIN_PATH + "/{id}")
-    public CatalogResponse update(@PathVariable long id, @Valid @RequestBody CatalogRequest request) {
+    public ActivityResponse update(@PathVariable long id, @Valid @RequestBody CatalogRequest request) {
         return service.update(id, request);
     }
 
     @PatchMapping(ADMIN_PATH + "/{id}/status")
-    public CatalogResponse updateStatus(@PathVariable long id, @Valid @RequestBody CatalogStatusRequest request) {
+    public ActivityResponse updateStatus(@PathVariable long id, @Valid @RequestBody CatalogStatusRequest request) {
         return service.updateStatus(id, request);
     }
 }

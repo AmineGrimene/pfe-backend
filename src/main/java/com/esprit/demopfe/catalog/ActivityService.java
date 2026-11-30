@@ -17,45 +17,49 @@ public class ActivityService {
         this.repository = repository;
     }
 
-    public List<CatalogResponse> listAll() {
+    public List<ActivityResponse> listAll() {
         return repository.findAllByOrderByIdAsc().stream()
                 .map(Activity::toResponse)
                 .toList();
     }
 
-    public List<CatalogResponse> listActive() {
-        return repository.findAllByActiveTrueOrderByIdAsc().stream()
+    public List<ActivityResponse> listActive(ActivityType type) {
+        return repository.findAllByTypeAndActiveTrueOrderByIdAsc(type).stream()
                 .map(Activity::toResponse)
                 .toList();
     }
 
     @Transactional
-    public CatalogResponse create(CatalogRequest request) {
+    public ActivityResponse create(CatalogRequest request) {
         Activity entry = new Activity();
         entry.updateDetails(request);
         return save(entry);
     }
 
     @Transactional
-    public CatalogResponse update(long id, CatalogRequest request) {
-        Activity entry = find(id);
+    public ActivityResponse update(long id, CatalogRequest request) {
+        Activity entry = findEditable(id);
         entry.updateDetails(request);
         return save(entry);
     }
 
     @Transactional
-    public CatalogResponse updateStatus(long id, CatalogStatusRequest request) {
-        Activity entry = find(id);
+    public ActivityResponse updateStatus(long id, CatalogStatusRequest request) {
+        Activity entry = findEditable(id);
         entry.setActive(request.active());
         return entry.toResponse();
     }
 
-    private Activity find(long id) {
-        return repository.findById(id).orElseThrow(() -> new ResponseStatusException(
+    private Activity findEditable(long id) {
+        Activity entry = repository.findById(id).orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Activité introuvable."));
+        if (entry.getType() == ActivityType.ABSENCE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une activité système ne peut pas être modifiée.");
+        }
+        return entry;
     }
 
-    private CatalogResponse save(Activity entry) {
+    private ActivityResponse save(Activity entry) {
         try {
             return repository.saveAndFlush(entry).toResponse();
         } catch (DataIntegrityViolationException exception) {

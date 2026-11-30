@@ -28,8 +28,8 @@ public class CraEntry {
     @Column(name = "work_date", nullable = false)
     private LocalDate date;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "project_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_id")
     private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -57,6 +57,10 @@ public class CraEntry {
         return project;
     }
 
+    Long getProjectId() {
+        return project == null ? null : project.getId();
+    }
+
     Activity getActivity() {
         return activity;
     }
@@ -74,6 +78,6 @@ public class CraEntry {
     }
 
     CraEntryResponse toResponse() {
-        return new CraEntryResponse(id, date, project.getId(), activity.getId(), fraction, comment);
+        return new CraEntryResponse(id, date, getProjectId(), activity.getId(), fraction, comment);
     }
 }

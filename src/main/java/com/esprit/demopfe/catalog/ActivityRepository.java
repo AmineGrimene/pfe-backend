@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 public interface ActivityRepository extends JpaRepository<Activity, Long> {
     List<Activity> findAllByOrderByIdAsc();
 
-    List<Activity> findAllByActiveTrueOrderByIdAsc();
+    List<Activity> findAllByTypeAndActiveTrueOrderByIdAsc(ActivityType type);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Activity> findActivityById(long id);

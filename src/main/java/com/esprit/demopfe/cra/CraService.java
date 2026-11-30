@@ -2,6 +2,7 @@ package com.esprit.demopfe.cra;
 
 import com.esprit.demopfe.catalog.Activity;
 import com.esprit.demopfe.catalog.ActivityRepository;
+import com.esprit.demopfe.catalog.ActivityType;
 import com.esprit.demopfe.catalog.Project;
 import com.esprit.demopfe.catalog.ProjectRepository;
 import com.esprit.demopfe.user.Role;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -88,13 +90,11 @@ public class CraService {
 
     private void updateEntry(User owner, Cra cra, CraEntry entry, CraEntryRequest request) {
         // The users lock is already held. Lock any new project before any new activity.
+        Long projectId = request.projectId();
+        boolean projectChanged = !Objects.equals(entry.getProjectId(), projectId);
         Project project = entry.getProject();
-        if (project == null || project.getId() != request.projectId()) {
-            project = projects.findProjectById(request.projectId()).orElseThrow(() ->
-                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
-            if (!project.isActive() || !owner.hasAssignedProject(project.getId())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Le projet doit être actif et affecté.");
-            }
+        if (projectChanged) {
+            project = projectId == null ? null : projects.findProjectById(projectId).orElse(null);
         }
         Activity activity = entry.getActivity();
         if (activity == null || activity.getId() != request.activityId()) {
@@ -105,10 +105,24 @@ public class CraService {
             }
         }
 
+        boolean work = activity.getType() == ActivityType.TRAVAIL;
+        if (work != (projectId != null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    work ? "Un projet est obligatoire pour le travail." : "Une absence ne peut pas avoir de projet.");
+        }
+        if (work && projectChanged) {
+            if (project == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable.");
+            }
+            if (!project.isActive() || !owner.hasAssignedProject(projectId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Le projet doit être actif et affecté.");
+            }
+        }
+
         BigDecimal total = request.fraction();
         for (CraEntry other : entries.findAllByCraIdAndDateAndIdNot(cra.getId(), request.date(), entry.getId())) {
-            if (other.getProject().getId() == request.projectId()
-                    && other.getActivity().getId() == request.activityId()) {
+            if (other.getActivity().getId() == request.activityId()
+                    && Objects.equals(other.getProjectId(), projectId)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette déclaration existe déjà.");
             }
             total = total.add(other.getFraction());
