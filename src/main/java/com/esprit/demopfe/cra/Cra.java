@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -36,6 +37,15 @@ public class Cra {
     @Column(nullable = false, length = 16)
     private CraStatus status = CraStatus.BROUILLON;
 
+    @Column(length = 1000)
+    private String rejectionReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "validated_by")
+    private User validatedBy;
+
+    private Instant validatedAt;
+
     protected Cra() {
     }
 
@@ -53,7 +63,31 @@ public class Cra {
         return status;
     }
 
+    User getUser() {
+        return user;
+    }
+
+    Long getValidatedById() {
+        return validatedBy == null ? null : validatedBy.getId();
+    }
+
+    void submit() {
+        status = CraStatus.SOUMIS;
+        rejectionReason = null;
+    }
+
+    void reject(String reason) {
+        status = CraStatus.REJETE;
+        rejectionReason = reason;
+    }
+
+    void validate(User manager) {
+        status = CraStatus.VALIDE;
+        validatedBy = manager;
+        validatedAt = Instant.now();
+    }
+
     CraResponse toResponse(List<CraEntryResponse> entries) {
-        return new CraResponse(id, year, month, status, entries);
+        return new CraResponse(id, year, month, status, entries, rejectionReason, getValidatedById(), validatedAt);
     }
 }

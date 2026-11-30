@@ -10,26 +10,28 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/cra/{year}/{month}")
 public class CraController {
+    private static final String OWNER_PATH = "/api/cra/{year}/{month}";
+    private static final String MANAGER_PATH = "/api/manager/users/{userId}/cra/{year}/{month}";
+    private static final String ADMIN_PATH = "/api/admin/users/{userId}/cra/{year}/{month}";
+
     private final CraService cras;
 
     public CraController(CraService cras) {
         this.cras = cras;
     }
 
-    @GetMapping
+    @GetMapping(OWNER_PATH)
     public CraResponse get(@PathVariable int year, @PathVariable int month,
                            @AuthenticationPrincipal Jwt jwt) {
         return cras.get(Long.parseLong(jwt.getSubject()), year, month);
     }
 
-    @PostMapping("/entries")
+    @PostMapping(OWNER_PATH + "/entries")
     @ResponseStatus(HttpStatus.CREATED)
     public CraEntryResponse add(@PathVariable int year, @PathVariable int month,
                                 @Valid @RequestBody CraEntryRequest request,
@@ -37,17 +39,47 @@ public class CraController {
         return cras.add(Long.parseLong(jwt.getSubject()), year, month, request);
     }
 
-    @PutMapping("/entries/{entryId}")
+    @PutMapping(OWNER_PATH + "/entries/{entryId}")
     public CraEntryResponse update(@PathVariable int year, @PathVariable int month, @PathVariable long entryId,
                                    @Valid @RequestBody CraEntryRequest request,
                                    @AuthenticationPrincipal Jwt jwt) {
         return cras.update(Long.parseLong(jwt.getSubject()), year, month, entryId, request);
     }
 
-    @DeleteMapping("/entries/{entryId}")
+    @DeleteMapping(OWNER_PATH + "/entries/{entryId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable int year, @PathVariable int month, @PathVariable long entryId,
                        @AuthenticationPrincipal Jwt jwt) {
         cras.delete(Long.parseLong(jwt.getSubject()), year, month, entryId);
+    }
+
+    @PostMapping(OWNER_PATH + "/submit")
+    public CraResponse submit(@PathVariable int year, @PathVariable int month,
+                              @AuthenticationPrincipal Jwt jwt) {
+        return cras.submit(Long.parseLong(jwt.getSubject()), year, month);
+    }
+
+    @GetMapping(MANAGER_PATH)
+    public CraResponse getForManager(@PathVariable long userId, @PathVariable int year, @PathVariable int month,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        return cras.getForManager(Long.parseLong(jwt.getSubject()), userId, year, month);
+    }
+
+    @GetMapping(ADMIN_PATH)
+    public CraResponse getForAdmin(@PathVariable long userId, @PathVariable int year, @PathVariable int month,
+                                   @AuthenticationPrincipal Jwt jwt) {
+        return cras.getForAdmin(Long.parseLong(jwt.getSubject()), userId, year, month);
+    }
+
+    @PostMapping(MANAGER_PATH + "/validate")
+    public CraResponse validate(@PathVariable long userId, @PathVariable int year, @PathVariable int month,
+                                @AuthenticationPrincipal Jwt jwt) {
+        return cras.validate(Long.parseLong(jwt.getSubject()), userId, year, month);
+    }
+
+    @PostMapping(MANAGER_PATH + "/reject")
+    public CraResponse reject(@PathVariable long userId, @PathVariable int year, @PathVariable int month,
+                              @Valid @RequestBody CraRejectRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return cras.reject(Long.parseLong(jwt.getSubject()), userId, year, month, request);
     }
 }

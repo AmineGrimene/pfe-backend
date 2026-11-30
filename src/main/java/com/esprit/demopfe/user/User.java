@@ -85,7 +85,7 @@ public class User
         this.active = active;
     }
 
-    User getManager() {
+    public User getManager() {
         return manager;
     }
 

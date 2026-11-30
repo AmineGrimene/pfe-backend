@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CraEntryRepository extends JpaRepository<CraEntry, Long> {
+    boolean existsByCraId(long craId);
+
     List<CraEntry> findAllByCraIdOrderByDateAscIdAsc(long craId);
 
     List<CraEntry> findAllByCraIdAndDateAndIdNot(long craId, LocalDate date, long excludedId);

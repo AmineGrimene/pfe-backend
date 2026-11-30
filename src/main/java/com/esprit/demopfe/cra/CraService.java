@@ -45,12 +45,8 @@ public class CraService {
     @Transactional(readOnly = true)
     public CraResponse get(long actorId, int year, int month) {
         YearMonth period = period(year, month);
-        requireEligibleOwner(users.findById(actorId).orElseThrow(() ->
-                new AccessDeniedException("Un compte actif est requis.")));
-        Cra cra = findCra(actorId, period);
-        List<CraEntryResponse> lines = entries.findAllByCraIdOrderByDateAscIdAsc(cra.getId())
-                .stream().map(CraEntry::toResponse).toList();
-        return cra.toResponse(lines);
+        requireEligibleOwner(findActiveActor(actorId));
+        return response(findCra(actorId, period));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -60,7 +56,7 @@ public class CraService {
         User owner = requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
         Cra cra = cras.findByUserIdAndYearAndMonth(actorId, year, month)
                 .orElseGet(() -> cras.save(new Cra(owner, period)));
-        requireDraft(cra);
+        requireEditable(cra);
         CraEntry entry = new CraEntry(cra);
         updateEntry(owner, cra, entry, request);
         return entries.save(entry).toResponse();
@@ -73,7 +69,7 @@ public class CraService {
         User owner = requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
         Cra cra = findCra(actorId, period);
         CraEntry entry = findEntry(cra, entryId);
-        requireDraft(cra);
+        requireEditable(cra);
         updateEntry(owner, cra, entry, request);
         return entry.toResponse();
     }
@@ -84,8 +80,105 @@ public class CraService {
         requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
         Cra cra = findCra(actorId, period);
         CraEntry entry = findEntry(cra, entryId);
-        requireDraft(cra);
+        requireEditable(cra);
         entries.delete(entry);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CraResponse submit(long actorId, int year, int month) {
+        YearMonth period = period(year, month);
+        User owner = requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
+        Cra cra = findCra(actorId, period);
+        requireEditable(cra);
+        if (LocalDate.now().isBefore(period.atEndOfMonth())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La soumission est possible à partir du dernier jour du mois.");
+        }
+        if (!entries.existsByCraId(cra.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Le CRA doit contenir une déclaration.");
+        }
+        User manager = owner.getManager();
+        if (manager == null || !manager.isActive() || manager.getRole() != Role.MANAGER) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Un manager direct actif est requis.");
+        }
+        cra.submit();
+        return response(cra);
+    }
+
+    @Transactional(readOnly = true)
+    public CraResponse getForManager(long actorId, long ownerId, int year, int month) {
+        requireManagerOfOtherUser(findActiveActor(actorId), ownerId);
+        Cra cra = findVisibleCra(ownerId, period(year, month));
+        if (!isDirectManager(cra, actorId) && !Objects.equals(cra.getValidatedById(), actorId)) {
+            throw new AccessDeniedException("Ce CRA est réservé au manager direct ou à son validateur.");
+        }
+        return response(cra);
+    }
+
+    @Transactional(readOnly = true)
+    public CraResponse getForAdmin(long actorId, long ownerId, int year, int month) {
+        if (findActiveActor(actorId).getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("Un administrateur est requis.");
+        }
+        return response(findVisibleCra(ownerId, period(year, month)));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CraResponse validate(long actorId, long ownerId, int year, int month) {
+        User manager = userService.lockWritesAndFindActor(actorId);
+        Cra cra = findForDecision(manager, ownerId, period(year, month));
+        cra.validate(manager);
+        return response(cra);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CraResponse reject(long actorId, long ownerId, int year, int month, CraRejectRequest request) {
+        User manager = userService.lockWritesAndFindActor(actorId);
+        Cra cra = findForDecision(manager, ownerId, period(year, month));
+        cra.reject(request.reason().strip());
+        return response(cra);
+    }
+
+    private Cra findForDecision(User manager, long ownerId, YearMonth period) {
+        requireManagerOfOtherUser(manager, ownerId);
+        Cra cra = findVisibleCra(ownerId, period);
+        if (!isDirectManager(cra, manager.getId())) {
+            throw new AccessDeniedException("Seul le manager direct peut décider.");
+        }
+        if (cra.getStatus() != CraStatus.SOUMIS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seul un CRA soumis peut être traité.");
+        }
+        return cra;
+    }
+
+    private Cra findVisibleCra(long ownerId, YearMonth period) {
+        Cra cra = findCra(ownerId, period);
+        if (cra.getStatus() == CraStatus.BROUILLON) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "CRA introuvable.");
+        }
+        return cra;
+    }
+
+    private static void requireManagerOfOtherUser(User actor, long ownerId) {
+        if (actor.getRole() != Role.MANAGER || actor.getId() == ownerId) {
+            throw new AccessDeniedException("Un manager ne peut superviser que le CRA d’un autre utilisateur.");
+        }
+    }
+
+    private static boolean isDirectManager(Cra cra, long actorId) {
+        User manager = cra.getUser().getManager();
+        return manager != null && manager.getId() == actorId;
+    }
+
+    private User findActiveActor(long actorId) {
+        return users.findById(actorId).filter(User::isActive).orElseThrow(() ->
+                new AccessDeniedException("Un compte actif est requis."));
+    }
+
+    private CraResponse response(Cra cra) {
+        List<CraEntryResponse> lines = entries.findAllByCraIdOrderByDateAscIdAsc(cra.getId())
+                .stream().map(CraEntry::toResponse).toList();
+        return cra.toResponse(lines);
     }
 
     private void updateEntry(User owner, Cra cra, CraEntry entry, CraEntryRequest request) {
@@ -158,9 +251,9 @@ public class CraService {
         return owner;
     }
 
-    private static void requireDraft(Cra cra) {
-        if (cra.getStatus() != CraStatus.BROUILLON) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seul un CRA brouillon est modifiable.");
+    private static void requireEditable(Cra cra) {
+        if (cra.getStatus() != CraStatus.BROUILLON && cra.getStatus() != CraStatus.REJETE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seul un CRA brouillon ou rejeté est modifiable.");
         }
     }
 
