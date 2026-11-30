@@ -1,6 +1,7 @@
 package com.esprit.demopfe.cra;
 
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -57,6 +58,11 @@ public class CraController {
     public CraResponse submit(@PathVariable int year, @PathVariable int month,
                               @AuthenticationPrincipal Jwt jwt) {
         return cras.submit(Long.parseLong(jwt.getSubject()), year, month);
+    }
+
+    @GetMapping("/api/manager/cra/submitted")
+    public List<SubmittedCraResponse> listSubmittedForManager(@AuthenticationPrincipal Jwt jwt) {
+        return cras.listSubmittedForManager(Long.parseLong(jwt.getSubject()));
     }
 
     @GetMapping(MANAGER_PATH)

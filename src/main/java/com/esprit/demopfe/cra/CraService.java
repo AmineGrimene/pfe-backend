@@ -106,6 +106,14 @@ public class CraService {
     }
 
     @Transactional(readOnly = true)
+    public List<SubmittedCraResponse> listSubmittedForManager(long actorId) {
+        if (findActiveActor(actorId).getRole() != Role.MANAGER) {
+            throw new AccessDeniedException("Un manager actif est requis.");
+        }
+        return cras.findByManagerAndStatus(actorId, CraStatus.SOUMIS);
+    }
+
+    @Transactional(readOnly = true)
     public CraResponse getForManager(long actorId, long ownerId, int year, int month) {
         requireManagerOfOtherUser(findActiveActor(actorId), ownerId);
         Cra cra = findVisibleCra(ownerId, period(year, month));

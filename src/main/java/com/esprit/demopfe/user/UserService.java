@@ -120,6 +120,17 @@ public class UserService {
         return UserResponse.from(user);
     }
 
+    public List<ManagerUserResponse> listDirectReports(long actorId) {
+        User actor = findUser(actorId);
+        if (!actor.isActive() || actor.getRole() != Role.MANAGER) {
+            throw new AccessDeniedException("Un manager actif est requis.");
+        }
+        return users.findAllByManagerId(actorId).stream()
+                .map(ManagerUserResponse::from)
+                .sorted(Comparator.comparingLong(ManagerUserResponse::id))
+                .toList();
+    }
+
     public List<CatalogResponse> listMyActiveProjects(long actorId) {
         User actor = findUser(actorId);
         if (!actor.isActive() || (actor.getRole() != Role.MANAGER && actor.getRole() != Role.COLLABORATEUR)) {

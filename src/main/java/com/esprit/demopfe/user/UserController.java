@@ -9,40 +9,46 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/admin/users")
 public class UserController {
+    private static final String ADMIN_PATH = "/api/admin/users";
+
     private final UserService users;
 
     public UserController(UserService users) {
         this.users = users;
     }
 
-    @GetMapping
+    @GetMapping(ADMIN_PATH)
     public List<UserResponse> list() {
         return users.list();
     }
 
-    @PostMapping
+    @GetMapping("/api/manager/users")
+    public List<ManagerUserResponse> listDirectReports(@AuthenticationPrincipal Jwt jwt) {
+        return users.listDirectReports(Long.parseLong(jwt.getSubject()));
+    }
+
+    @PostMapping(ADMIN_PATH)
     public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest request,
                                                @AuthenticationPrincipal Jwt jwt) {
         UserResponse user = users.create(request, Long.parseLong(jwt.getSubject()));
-        return ResponseEntity.created(URI.create("/api/admin/users/" + user.id())).body(user);
+        return ResponseEntity.created(URI.create(ADMIN_PATH + "/" + user.id())).body(user);
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(ADMIN_PATH + "/{id}")
     public UserResponse update(@PathVariable long id, @Valid @RequestBody UpdateUserRequest request,
                                @AuthenticationPrincipal Jwt jwt) {
         return users.update(id, request, Long.parseLong(jwt.getSubject()));
     }
 
-    @PatchMapping("/{id}/status")
+    @PatchMapping(ADMIN_PATH + "/{id}/status")
     public UserResponse updateStatus(@PathVariable long id,
                                      @Valid @RequestBody UpdateUserStatusRequest request,
                                      @AuthenticationPrincipal Jwt jwt) {
         return users.updateStatus(id, request, Long.parseLong(jwt.getSubject()));
     }
 
-    @PatchMapping("/{id}/manager")
+    @PatchMapping(ADMIN_PATH + "/{id}/manager")
     public UserResponse updateManager(@PathVariable long id,
                                       @Valid @RequestBody UpdateUserManagerRequest request,
                                       @AuthenticationPrincipal Jwt jwt) {
