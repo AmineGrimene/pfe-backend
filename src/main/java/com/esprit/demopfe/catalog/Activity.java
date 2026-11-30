@@ -37,6 +37,14 @@ public class Activity {
         this.active = active;
     }
 
+    public long getId() {
+        return id;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
     CatalogResponse toResponse() {
         return new CatalogResponse(id, name, description, active);
     }

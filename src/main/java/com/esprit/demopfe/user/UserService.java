@@ -17,6 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -130,7 +131,7 @@ public class UserService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void assignProject(long userId, long projectId, long actorId) {
         User user = requireManageableUser(userId, actorId);
-        if (user.getProjects().stream().anyMatch(project -> project.getId() == projectId)) {
+        if (user.hasAssignedProject(projectId)) {
             return;
         }
         // The user lock is already held. The project row lock serializes status changes.
@@ -177,7 +178,8 @@ public class UserService {
         }
     }
 
-    private User lockWritesAndFindActor(long actorId) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockWritesAndFindActor(long actorId) {
         // Held until commit/rollback, across application instances. Reads remain possible.
         // Acquire BEFORE loading accounts: a waiting request must see committed changes.
         entityManager.createNativeQuery("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE")

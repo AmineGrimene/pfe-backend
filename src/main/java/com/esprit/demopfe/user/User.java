@@ -96,4 +96,8 @@ public class User
     Set<Project> getProjects() {
         return projects;
     }
+
+    public boolean hasAssignedProject(long projectId) {
+        return projects.stream().anyMatch(project -> project.getId() == projectId);
+    }
 }
