@@ -120,6 +120,18 @@ public class UserService {
         return UserResponse.from(user);
     }
 
+    public List<CatalogResponse> listMyActiveProjects(long actorId) {
+        User actor = findUser(actorId);
+        if (!actor.isActive() || (actor.getRole() != Role.MANAGER && actor.getRole() != Role.COLLABORATEUR)) {
+            throw new AccessDeniedException("Un manager ou collaborateur actif est requis.");
+        }
+        return actor.getProjects().stream()
+                .filter(Project::isActive)
+                .map(Project::toResponse)
+                .sorted(Comparator.comparingLong(CatalogResponse::id))
+                .toList();
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<CatalogResponse> listAssignedProjects(long userId, long actorId) {
         return requireManageableUser(userId, actorId).getProjects().stream()
