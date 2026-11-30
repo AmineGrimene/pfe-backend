@@ -37,7 +37,15 @@ public class Project {
         this.active = active;
     }
 
-    CatalogResponse toResponse() {
+    public boolean isActive() {
+        return active;
+    }
+
+    public long getId() {
+        return id;
+    }
+
+    public CatalogResponse toResponse() {
         return new CatalogResponse(id, name, description, active);
     }
 }

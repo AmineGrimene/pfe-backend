@@ -1,7 +1,13 @@
 package com.esprit.demopfe.user;
 
+import com.esprit.demopfe.catalog.CatalogResponse;
+import com.esprit.demopfe.catalog.Project;
+import com.esprit.demopfe.catalog.ProjectRepository;
 import jakarta.persistence.EntityManager;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -19,11 +25,14 @@ public class UserService {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final EntityManager entityManager;
+    private final ProjectRepository projects;
 
-    public UserService(UserRepository users, PasswordEncoder passwords, EntityManager entityManager) {
+    public UserService(UserRepository users, PasswordEncoder passwords, EntityManager entityManager,
+                       ProjectRepository projects) {
         this.users = users;
         this.passwords = passwords;
         this.entityManager = entityManager;
+        this.projects = projects;
     }
 
     public List<UserResponse> list() {
@@ -61,6 +70,9 @@ public class UserService {
             requireAnotherActiveAdmin();
         }
         requireUniqueEmail(request.email(), id);
+        if (user.getRole() == Role.MANAGER && request.role() != Role.MANAGER) {
+            detachDirectReports(id);
+        }
         user.setFirstName(request.firstName().strip());
         user.setLastName(request.lastName().strip());
         user.setEmail(request.email());
@@ -79,19 +91,102 @@ public class UserService {
         if (user.isActive() && !request.active() && user.getRole() == Role.ADMIN) {
             requireAnotherActiveAdmin();
         }
+        if (!request.active() && user.getRole() == Role.MANAGER) {
+            detachDirectReports(id);
+        }
         user.setActive(request.active());
         return saveUser(user);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserResponse updateManager(long id, Long managerId, long actorId) {
+        lockWritesAndRequireAdmin(actorId);
+        User user = findUser(id);
+        User manager = managerId == null ? null : findUser(managerId);
+        if (manager != null) {
+            if (!manager.isActive() || manager.getRole() != Role.MANAGER) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Un MANAGER actif est requis.");
+            }
+            Set<Long> visited = new HashSet<>();
+            visited.add(id);
+            for (User current = manager; current != null; current = current.getManager()) {
+                if (!visited.add(current.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Cycle hiérarchique interdit.");
+                }
+            }
+        }
+        user.setManager(manager);
+        return UserResponse.from(user);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<CatalogResponse> listAssignedProjects(long userId, long actorId) {
+        return requireManageableUser(userId, actorId).getProjects().stream()
+                .map(Project::toResponse)
+                .sorted(Comparator.comparingLong(CatalogResponse::id))
+                .toList();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void assignProject(long userId, long projectId, long actorId) {
+        User user = requireManageableUser(userId, actorId);
+        if (user.getProjects().stream().anyMatch(project -> project.getId() == projectId)) {
+            return;
+        }
+        // The user lock is already held. The project row lock serializes status changes.
+        Project project = projects.findProjectById(projectId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
+        if (!user.isActive() || !project.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "L’utilisateur et le projet doivent être actifs.");
+        }
+        user.getProjects().add(project);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void removeAssignedProject(long userId, long projectId, long actorId) {
+        User user = requireManageableUser(userId, actorId);
+        // Check pending CRA declarations here before removing the link when that module exists.
+        user.getProjects().removeIf(project -> project.getId() == projectId);
+    }
+
+    private User requireManageableUser(long userId, long actorId) {
+        User actor = lockWritesAndFindActor(actorId);
+        if (actor.getRole() == Role.ADMIN) {
+            return findUser(userId);
+        }
+        if (actor.getRole() != Role.MANAGER || userId == actorId) {
+            throw new AccessDeniedException("Affectations non autorisées.");
+        }
+        User user = findUser(userId);
+        User manager = user.getManager();
+        if (manager == null || manager.getId() != actorId) {
+            throw new AccessDeniedException("Affectations réservées au manager direct.");
+        }
+        return user;
+    }
+
+    private void detachDirectReports(long managerId) {
+        users.findAllByManagerId(managerId).forEach(user -> user.setManager(null));
+    }
+
     private void lockWritesAndRequireAdmin(long actorId) {
+        User actor = lockWritesAndFindActor(actorId);
+        if (actor.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("Un ADMIN actif est requis.");
+        }
+    }
+
+    private User lockWritesAndFindActor(long actorId) {
         // Held until commit/rollback, across application instances. Reads remain possible.
         // Acquire BEFORE loading accounts: a waiting request must see committed changes.
         entityManager.createNativeQuery("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE")
                 .executeUpdate();
         User actor = findUser(actorId);
-        if (!actor.isActive() || actor.getRole() != Role.ADMIN) {
-            throw new AccessDeniedException("Un ADMIN actif est requis.");
+        if (!actor.isActive()) {
+            throw new AccessDeniedException("Un compte actif est requis.");
         }
+        return actor;
     }
 
     private User findUser(long id) {

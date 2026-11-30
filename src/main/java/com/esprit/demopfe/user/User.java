@@ -1,6 +1,9 @@
 package com.esprit.demopfe.user;
 
+import com.esprit.demopfe.catalog.Project;
 import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "users")
@@ -16,6 +19,15 @@ public class User
     @Enumerated(EnumType.ORDINAL)
     private Role role;
     private boolean active;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private User manager;
+
+    @ManyToMany
+    @JoinTable(name = "user_project_assignments", schema = "public",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "project_id"))
+    private Set<Project> projects = new HashSet<>();
 
     public String getPassword() {
         return password;
@@ -73,7 +85,15 @@ public class User
         this.active = active;
     }
 
+    User getManager() {
+        return manager;
+    }
 
+    void setManager(User manager) {
+        this.manager = manager;
+    }
 
-
+    Set<Project> getProjects() {
+        return projects;
+    }
 }

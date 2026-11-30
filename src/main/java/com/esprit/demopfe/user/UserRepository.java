@@ -13,4 +13,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean emailExists(@Param("email") String email, @Param("excludedId") long excludedId);
 
     long countByRoleAndActiveTrue(Role role);
+
+    List<User> findAllByManagerId(long managerId);
 }

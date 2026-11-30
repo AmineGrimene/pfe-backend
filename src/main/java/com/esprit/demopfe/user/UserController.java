@@ -41,4 +41,11 @@ public class UserController {
                                      @AuthenticationPrincipal Jwt jwt) {
         return users.updateStatus(id, request, Long.parseLong(jwt.getSubject()));
     }
+
+    @PatchMapping("/{id}/manager")
+    public UserResponse updateManager(@PathVariable long id,
+                                      @Valid @RequestBody UpdateUserManagerRequest request,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        return users.updateManager(id, request.managerId(), Long.parseLong(jwt.getSubject()));
+    }
 }
