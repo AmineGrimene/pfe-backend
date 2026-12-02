@@ -71,6 +71,12 @@ public class CraController {
         return cras.getForManager(Long.parseLong(jwt.getSubject()), userId, year, month);
     }
 
+    @GetMapping("/api/manager/users/{userId}/cras")
+    public List<CraHistoryResponse> listHistoryForManager(@PathVariable long userId,
+                                                         @AuthenticationPrincipal Jwt jwt) {
+        return cras.listHistoryForManager(Long.parseLong(jwt.getSubject()), userId);
+    }
+
     @GetMapping(ADMIN_PATH)
     public CraResponse getForAdmin(@PathVariable long userId, @PathVariable int year, @PathVariable int month,
                                    @AuthenticationPrincipal Jwt jwt) {

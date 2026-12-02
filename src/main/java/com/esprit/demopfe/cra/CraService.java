@@ -116,11 +116,27 @@ public class CraService {
     @Transactional(readOnly = true)
     public CraResponse getForManager(long actorId, long ownerId, int year, int month) {
         requireManagerOfOtherUser(findActiveActor(actorId), ownerId);
-        Cra cra = findVisibleCra(ownerId, period(year, month));
-        if (!isDirectManager(cra, actorId) && !Objects.equals(cra.getValidatedById(), actorId)) {
+        Cra cra = findCra(ownerId, period(year, month));
+        boolean directManager = isDirectManager(cra, actorId);
+        if (!directManager && cra.getStatus() == CraStatus.BROUILLON) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "CRA introuvable.");
+        }
+        if (!directManager && !Objects.equals(cra.getValidatedById(), actorId)) {
             throw new AccessDeniedException("Ce CRA est réservé au manager direct ou à son validateur.");
         }
         return response(cra);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CraHistoryResponse> listHistoryForManager(long actorId, long ownerId) {
+        requireManagerOfOtherUser(findActiveActor(actorId), ownerId);
+        User owner = users.findById(ownerId).orElseThrow(() ->
+                new AccessDeniedException("Ce collaborateur est réservé à son manager direct."));
+        User manager = owner.getManager();
+        if (manager == null || manager.getId() != actorId) {
+            throw new AccessDeniedException("Ce collaborateur est réservé à son manager direct.");
+        }
+        return cras.findHistoryForDirectManager(ownerId, actorId);
     }
 
     @Transactional(readOnly = true)

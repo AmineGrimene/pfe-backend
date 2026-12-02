@@ -10,6 +10,18 @@ public interface CraRepository extends JpaRepository<Cra, Long> {
     Optional<Cra> findByUserIdAndYearAndMonth(long userId, int year, int month);
 
     @Query("""
+            select new com.esprit.demopfe.cra.CraHistoryResponse(
+                cra.year, cra.month, cra.status, sum(entry.fraction))
+            from Cra cra join cra.user owner
+            left join CraEntry entry on entry.cra = cra
+            where owner.id = :ownerId and owner.manager.id = :managerId
+            group by cra.id, cra.year, cra.month, cra.status
+            order by cra.year desc, cra.month desc
+            """)
+    List<CraHistoryResponse> findHistoryForDirectManager(@Param("ownerId") long ownerId,
+                                                        @Param("managerId") long managerId);
+
+    @Query("""
             select new com.esprit.demopfe.cra.SubmittedCraResponse(
                 cra.id, owner.id, owner.firstName, owner.lastName, cra.year, cra.month, cra.status)
             from Cra cra join cra.user owner
