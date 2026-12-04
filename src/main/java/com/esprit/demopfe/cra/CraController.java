@@ -26,6 +26,11 @@ public class CraController {
         this.cras = cras;
     }
 
+    @GetMapping("/api/cra")
+    public List<CraHistoryResponse> listOwnHistory(@AuthenticationPrincipal Jwt jwt) {
+        return cras.listOwnHistory(Long.parseLong(jwt.getSubject()));
+    }
+
     @GetMapping(OWNER_PATH)
     public CraResponse get(@PathVariable int year, @PathVariable int month,
                            @AuthenticationPrincipal Jwt jwt) {

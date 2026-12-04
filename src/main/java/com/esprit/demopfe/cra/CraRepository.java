@@ -27,15 +27,23 @@ public interface CraRepository extends JpaRepository<Cra, Long> {
         CraStatus getStatus();
     }
 
-    @Query("""
+    String HISTORY_BY_OWNER = """
             select new com.esprit.demopfe.cra.CraHistoryResponse(
                 cra.year, cra.month, cra.status, sum(entry.fraction))
             from Cra cra join cra.user owner
             left join CraEntry entry on entry.cra = cra
-            where owner.id = :ownerId and owner.manager.id = :managerId
+            where owner.id = :ownerId
+            """;
+
+    String HISTORY_ORDER = """
             group by cra.id, cra.year, cra.month, cra.status
             order by cra.year desc, cra.month desc
-            """)
+            """;
+
+    @Query(HISTORY_BY_OWNER + HISTORY_ORDER)
+    List<CraHistoryResponse> findHistoryForOwner(@Param("ownerId") long ownerId);
+
+    @Query(HISTORY_BY_OWNER + "and owner.manager.id = :managerId\n" + HISTORY_ORDER)
     List<CraHistoryResponse> findHistoryForDirectManager(@Param("ownerId") long ownerId,
                                                         @Param("managerId") long managerId);
 

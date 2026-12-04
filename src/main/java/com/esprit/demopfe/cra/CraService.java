@@ -45,6 +45,12 @@ public class CraService {
     }
 
     @Transactional(readOnly = true)
+    public List<CraHistoryResponse> listOwnHistory(long actorId) {
+        requireEligibleOwner(findActiveActor(actorId));
+        return cras.findHistoryForOwner(actorId);
+    }
+
+    @Transactional(readOnly = true)
     public CraResponse get(long actorId, int year, int month) {
         YearMonth period = period(year, month);
         requireEligibleOwner(findActiveActor(actorId));
