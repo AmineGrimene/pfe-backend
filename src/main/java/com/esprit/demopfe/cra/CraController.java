@@ -1,8 +1,14 @@
 package com.esprit.demopfe.cra;
 
 import jakarta.validation.Valid;
+import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,9 +27,11 @@ public class CraController {
     private static final String ADMIN_PATH = "/api/admin/users/{userId}/cra/{year}/{month}";
 
     private final CraService cras;
+    private final CraPdfService pdfs;
 
-    public CraController(CraService cras) {
+    public CraController(CraService cras, CraPdfService pdfs) {
         this.cras = cras;
+        this.pdfs = pdfs;
     }
 
     @GetMapping("/api/cra")
@@ -35,6 +43,28 @@ public class CraController {
     public CraResponse get(@PathVariable int year, @PathVariable int month,
                            @AuthenticationPrincipal Jwt jwt) {
         return cras.get(Long.parseLong(jwt.getSubject()), year, month);
+    }
+
+    @GetMapping(value = OWNER_PATH + "/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> downloadOwnPdf(@PathVariable int year, @PathVariable int month,
+                                                  @AuthenticationPrincipal Jwt jwt) throws IOException {
+        return downloadPdf(cras.getPdfData(Long.parseLong(jwt.getSubject()), year, month));
+    }
+
+    @GetMapping(value = MANAGER_PATH + "/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> downloadManagerPdf(@PathVariable long userId, @PathVariable int year,
+                                                      @PathVariable int month,
+                                                      @AuthenticationPrincipal Jwt jwt) throws IOException {
+        return downloadPdf(cras.getPdfDataForManager(Long.parseLong(jwt.getSubject()), userId, year, month));
+    }
+
+    private ResponseEntity<byte[]> downloadPdf(CraPdfData data) throws IOException {
+        String filename = String.format(Locale.ROOT, "cra-%04d-%02d.pdf", data.year(), data.month());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(pdfs.render(data));
     }
 
     @PostMapping(OWNER_PATH + "/entries")

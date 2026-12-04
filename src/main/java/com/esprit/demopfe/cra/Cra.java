@@ -90,4 +90,10 @@ public class Cra {
     CraResponse toResponse(List<CraEntryResponse> entries) {
         return new CraResponse(id, year, month, status, entries, rejectionReason, getValidatedById(), validatedAt);
     }
+
+    CraPdfData toPdfData(List<CraPdfData.Line> lines) {
+        String validator = validatedBy == null ? null : validatedBy.getFirstName() + " " + validatedBy.getLastName();
+        return new CraPdfData(user.getFirstName() + " " + user.getLastName(), year, month,
+                status, lines, rejectionReason, validator, validatedAt);
+    }
 }

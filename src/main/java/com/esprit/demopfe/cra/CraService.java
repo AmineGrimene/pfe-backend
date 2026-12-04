@@ -52,9 +52,18 @@ public class CraService {
 
     @Transactional(readOnly = true)
     public CraResponse get(long actorId, int year, int month) {
+        return response(findOwnCra(actorId, year, month));
+    }
+
+    @Transactional(readOnly = true)
+    public CraPdfData getPdfData(long actorId, int year, int month) {
+        return pdfData(findOwnCra(actorId, year, month));
+    }
+
+    private Cra findOwnCra(long actorId, int year, int month) {
         YearMonth period = period(year, month);
         requireEligibleOwner(findActiveActor(actorId));
-        return response(findCra(actorId, period));
+        return findCra(actorId, period);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -154,6 +163,15 @@ public class CraService {
 
     @Transactional(readOnly = true)
     public CraResponse getForManager(long actorId, long ownerId, int year, int month) {
+        return response(findCraReadableByManager(actorId, ownerId, year, month));
+    }
+
+    @Transactional(readOnly = true)
+    public CraPdfData getPdfDataForManager(long actorId, long ownerId, int year, int month) {
+        return pdfData(findCraReadableByManager(actorId, ownerId, year, month));
+    }
+
+    private Cra findCraReadableByManager(long actorId, long ownerId, int year, int month) {
         requireManagerOfOtherUser(findActiveActor(actorId), ownerId);
         Cra cra = findCra(ownerId, period(year, month));
         boolean directManager = isDirectManager(cra, actorId);
@@ -163,7 +181,7 @@ public class CraService {
         if (!directManager && !Objects.equals(cra.getValidatedById(), actorId)) {
             throw new AccessDeniedException("Ce CRA est réservé au manager direct ou à son validateur.");
         }
-        return response(cra);
+        return cra;
     }
 
     @Transactional(readOnly = true)
@@ -236,6 +254,10 @@ public class CraService {
     private User findActiveActor(long actorId) {
         return users.findById(actorId).filter(User::isActive).orElseThrow(() ->
                 new AccessDeniedException("Un compte actif est requis."));
+    }
+
+    private CraPdfData pdfData(Cra cra) {
+        return cra.toPdfData(entries.findPdfLines(cra.getId()));
     }
 
     private CraResponse response(Cra cra) {
