@@ -10,6 +10,24 @@ public interface CraRepository extends JpaRepository<Cra, Long> {
     Optional<Cra> findByUserIdAndYearAndMonth(long userId, int year, int month);
 
     @Query("""
+            select owner.id as userId, owner.firstName as firstName, owner.lastName as lastName,
+                   cra.status as status
+            from User owner
+            left join Cra cra on cra.user = owner and cra.year = :year and cra.month = :month
+            where owner.manager.id = :managerId and owner.active = true
+            order by owner.id
+            """)
+    List<DashboardRow> findDashboardRows(@Param("managerId") long managerId,
+                                         @Param("year") int year, @Param("month") int month);
+
+    interface DashboardRow {
+        long getUserId();
+        String getFirstName();
+        String getLastName();
+        CraStatus getStatus();
+    }
+
+    @Query("""
             select new com.esprit.demopfe.cra.CraHistoryResponse(
                 cra.year, cra.month, cra.status, sum(entry.fraction))
             from Cra cra join cra.user owner

@@ -60,6 +60,12 @@ public class CraController {
         return cras.submit(Long.parseLong(jwt.getSubject()), year, month);
     }
 
+    @GetMapping("/api/manager/cra/dashboard/{year}/{month}")
+    public ManagerCraDashboardResponse getDashboard(@PathVariable int year, @PathVariable int month,
+                                                     @AuthenticationPrincipal Jwt jwt) {
+        return cras.getDashboard(Long.parseLong(jwt.getSubject()), year, month);
+    }
+
     @GetMapping("/api/manager/cra/submitted")
     public List<SubmittedCraResponse> listSubmittedForManager(@AuthenticationPrincipal Jwt jwt) {
         return cras.listSubmittedForManager(Long.parseLong(jwt.getSubject()));

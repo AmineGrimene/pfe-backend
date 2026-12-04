@@ -12,6 +12,8 @@ import com.esprit.demopfe.user.UserService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -106,11 +108,42 @@ public class CraService {
     }
 
     @Transactional(readOnly = true)
+    public ManagerCraDashboardResponse getDashboard(long actorId, int year, int month) {
+        requireActiveManager(actorId);
+        period(year, month);
+        var rows = cras.findDashboardRows(actorId, year, month);
+        var counts = new EnumMap<CraStatus, Integer>(CraStatus.class);
+        for (CraStatus status : CraStatus.values()) {
+            counts.put(status, 0);
+        }
+        var requiresAction = new ArrayList<ManagerCraDashboardResponse.CollaboratorAction>();
+        int withoutCraCount = 0;
+        for (CraRepository.DashboardRow row : rows) {
+            CraStatus status = row.getStatus();
+            if (status == null) {
+                withoutCraCount++;
+            } else {
+                counts.merge(status, 1, Integer::sum);
+            }
+            if (status == null || status == CraStatus.BROUILLON || status == CraStatus.REJETE) {
+                requiresAction.add(new ManagerCraDashboardResponse.CollaboratorAction(
+                        row.getUserId(), row.getFirstName(), row.getLastName(),
+                        status == null ? "NON_COMMENCE" : status.name()));
+            }
+        }
+        return new ManagerCraDashboardResponse(year, month, rows.size(), counts, withoutCraCount, requiresAction);
+    }
+
+    @Transactional(readOnly = true)
     public List<SubmittedCraResponse> listSubmittedForManager(long actorId) {
+        requireActiveManager(actorId);
+        return cras.findByManagerAndStatus(actorId, CraStatus.SOUMIS);
+    }
+
+    private void requireActiveManager(long actorId) {
         if (findActiveActor(actorId).getRole() != Role.MANAGER) {
             throw new AccessDeniedException("Un manager actif est requis.");
         }
-        return cras.findByManagerAndStatus(actorId, CraStatus.SOUMIS);
     }
 
     @Transactional(readOnly = true)
