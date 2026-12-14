@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class CraController {
@@ -73,6 +74,18 @@ public class CraController {
                                 @Valid @RequestBody CraEntryRequest request,
                                 @AuthenticationPrincipal Jwt jwt) {
         return cras.add(Long.parseLong(jwt.getSubject()), year, month, request);
+    }
+
+    @PostMapping(OWNER_PATH + "/entries/batch")
+    public ResponseEntity<?> addBatch(@PathVariable int year, @PathVariable int month,
+                                      @Valid @RequestBody CraBatchEntryRequest request,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        try {
+            List<CraEntryResponse> created = cras.addBatch(Long.parseLong(jwt.getSubject()), year, month, request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (ResponseStatusException ex) {
+            return ResponseEntity.of(ex.getBody()).build();
+        }
     }
 
     @PutMapping(OWNER_PATH + "/entries/{entryId}")

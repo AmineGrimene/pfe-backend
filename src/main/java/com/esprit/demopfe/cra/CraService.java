@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -70,13 +71,40 @@ public class CraService {
     public CraEntryResponse add(long actorId, int year, int month, CraEntryRequest request) {
         YearMonth period = period(year, month);
         validateRequest(period, request);
+        return createEntries(actorId, period, List.of(request)).get(0);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<CraEntryResponse> addBatch(long actorId, int year, int month, CraBatchEntryRequest batch) {
+        YearMonth period = period(year, month);
+        HashSet<LocalDate> dates = new HashSet<>();
+        List<CraEntryRequest> requests = new ArrayList<>();
+        for (LocalDate date : batch.dates()) {
+            if (!dates.add(date)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date répétée : " + date);
+            }
+            CraEntryRequest request = new CraEntryRequest(date, batch.projectId(), batch.activityId(),
+                    batch.fraction(), batch.comment());
+            validateRequest(period, request);
+            requests.add(request);
+        }
+        return createEntries(actorId, period, requests);
+    }
+
+    // All requests share the same project and activity and have distinct dates.
+    private List<CraEntryResponse> createEntries(long actorId, YearMonth period, List<CraEntryRequest> requests) {
         User owner = requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
-        Cra cra = cras.findByUserIdAndYearAndMonth(actorId, year, month)
+        Cra cra = cras.findByUserIdAndYearAndMonth(actorId, period.getYear(), period.getMonthValue())
                 .orElseGet(() -> cras.save(new Cra(owner, period)));
         requireEditable(cra);
-        CraEntry entry = new CraEntry(cra);
-        updateEntry(owner, cra, entry, request);
-        return entries.save(entry).toResponse();
+        EntryContext context = resolveContext(owner, null, null, requests.get(0));
+        List<CraEntry> created = new ArrayList<>();
+        for (CraEntryRequest request : requests) {
+            CraEntry entry = new CraEntry(cra);
+            updateEntry(cra, entry, request, context);
+            created.add(entry);
+        }
+        return entries.saveAll(created).stream().map(CraEntry::toResponse).toList();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -87,7 +115,8 @@ public class CraService {
         Cra cra = findCra(actorId, period);
         CraEntry entry = findEntry(cra, entryId);
         requireEditable(cra);
-        updateEntry(owner, cra, entry, request);
+        EntryContext context = resolveContext(owner, entry.getProject(), entry.getActivity(), request);
+        updateEntry(cra, entry, request, context);
         return entry.toResponse();
     }
 
@@ -266,15 +295,15 @@ public class CraService {
         return cra.toResponse(lines);
     }
 
-    private void updateEntry(User owner, Cra cra, CraEntry entry, CraEntryRequest request) {
+    private record EntryContext(Project project, Activity activity) {}
+
+    private EntryContext resolveContext(User owner, Project project, Activity activity, CraEntryRequest request) {
         // The users lock is already held. Lock any new project before any new activity.
         Long projectId = request.projectId();
-        boolean projectChanged = !Objects.equals(entry.getProjectId(), projectId);
-        Project project = entry.getProject();
+        boolean projectChanged = !Objects.equals(project == null ? null : project.getId(), projectId);
         if (projectChanged) {
             project = projectId == null ? null : projects.findProjectById(projectId).orElse(null);
         }
-        Activity activity = entry.getActivity();
         if (activity == null || activity.getId() != request.activityId()) {
             activity = activities.findActivityById(request.activityId()).orElseThrow(() ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Activité introuvable."));
@@ -297,18 +326,24 @@ public class CraService {
             }
         }
 
+        return new EntryContext(project, activity);
+    }
+
+    private void updateEntry(Cra cra, CraEntry entry, CraEntryRequest request, EntryContext context) {
         BigDecimal total = request.fraction();
         for (CraEntry other : entries.findAllByCraIdAndDateAndIdNot(cra.getId(), request.date(), entry.getId())) {
             if (other.getActivity().getId() == request.activityId()
-                    && Objects.equals(other.getProjectId(), projectId)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette déclaration existe déjà.");
+                    && Objects.equals(other.getProjectId(), request.projectId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Cette déclaration existe déjà le " + request.date() + ".");
             }
             total = total.add(other.getFraction());
         }
         if (total.compareTo(BigDecimal.ONE) > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Le total quotidien dépasse une journée.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le total dépasse une journée le " + request.date() + ".");
         }
-        entry.update(request, project, activity);
+        entry.update(request, context.project(), context.activity());
     }
 
     private static YearMonth period(int year, int month) {
@@ -320,7 +355,7 @@ public class CraService {
 
     private static void validateRequest(YearMonth period, CraEntryRequest request) {
         if (!YearMonth.from(request.date()).equals(period) || request.date().isAfter(LocalDate.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date hors période ou future.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date hors période ou future : " + request.date());
         }
         BigDecimal fraction = request.fraction();
         if (fraction.compareTo(QUARTER_DAY) < 0 || fraction.compareTo(BigDecimal.ONE) > 0
