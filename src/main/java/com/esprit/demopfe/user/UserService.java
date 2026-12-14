@@ -4,9 +4,13 @@ import com.esprit.demopfe.catalog.CatalogResponse;
 import com.esprit.demopfe.catalog.Project;
 import com.esprit.demopfe.catalog.ProjectRepository;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +45,59 @@ public class UserService {
                 .stream()
                 .map(UserResponse::from)
                 .toList();
+    }
+
+    public List<HierarchyNodeResponse> hierarchy(long actorId) {
+        List<HierarchyNodeResponse> nodes = users.findHierarchyNodes();
+        HierarchyNodeResponse actor = nodes.stream()
+                .filter(node -> node.id() == actorId && node.active() && node.role() != null)
+                .findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Un compte actif est requis."));
+
+        return switch (actor.role()) {
+            case ADMIN -> nodes;
+            case MANAGER -> managerHierarchy(actor, nodes);
+            case COLLABORATEUR -> {
+                for (HierarchyNodeResponse node : nodes) {
+                    if (actor.managerId() != null && node.id() == actor.managerId()
+                            && node.active() && node.role() == Role.MANAGER) {
+                        yield List.of(node.withoutManager(), actor);
+                    }
+                }
+                yield List.of(actor.withoutManager());
+            }
+        };
+    }
+
+    private static List<HierarchyNodeResponse> managerHierarchy(HierarchyNodeResponse actor,
+                                                                List<HierarchyNodeResponse> nodes) {
+        Map<Long, List<HierarchyNodeResponse>> reports = new HashMap<>();
+        for (HierarchyNodeResponse node : nodes) {
+            if (node.managerId() != null) {
+                reports.computeIfAbsent(node.managerId(), key -> new ArrayList<>()).add(node);
+            }
+        }
+
+        List<HierarchyNodeResponse> visible = new ArrayList<>();
+        Set<Long> visited = new HashSet<>();
+        ArrayDeque<HierarchyNodeResponse> queue = new ArrayDeque<>();
+        queue.add(actor.withoutManager());
+        while (!queue.isEmpty()) {
+            HierarchyNodeResponse current = queue.remove();
+            if (!visited.add(current.id())) {
+                continue;
+            }
+            if (current.active()) {
+                visible.add(current);
+            }
+            if (current.role() == Role.MANAGER) {
+                for (HierarchyNodeResponse child : reports.getOrDefault(current.id(), List.of())) {
+                    // An inactive intermediate manager must not appear in the response.
+                    queue.add(current.active() ? child : child.withoutManager());
+                }
+            }
+        }
+        return visible;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

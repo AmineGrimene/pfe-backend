@@ -23,6 +23,11 @@ public class UserController {
         return users.list();
     }
 
+    @GetMapping("/api/hierarchy")
+    public List<HierarchyNodeResponse> hierarchy(@AuthenticationPrincipal Jwt jwt) {
+        return users.hierarchy(Long.parseLong(jwt.getSubject()));
+    }
+
     @GetMapping("/api/manager/users")
     public List<ManagerUserResponse> listDirectReports(@AuthenticationPrincipal Jwt jwt) {
         return users.listDirectReports(Long.parseLong(jwt.getSubject()));

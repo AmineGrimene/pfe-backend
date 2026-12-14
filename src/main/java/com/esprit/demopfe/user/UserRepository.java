@@ -15,4 +15,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRoleAndActiveTrue(Role role);
 
     List<User> findAllByManagerId(long managerId);
+
+    @Query("""
+            select new com.esprit.demopfe.user.HierarchyNodeResponse(
+                u.id, u.firstName, u.lastName, u.role, m.id, u.active)
+            from User u left join u.manager m
+            order by u.id
+            """)
+    List<HierarchyNodeResponse> findHierarchyNodes();
 }
