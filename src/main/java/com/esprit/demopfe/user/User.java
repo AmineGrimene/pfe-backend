@@ -16,6 +16,8 @@ public class User
     private String lastName;
     private String email ;
     private String password;
+    @Column(name = "photo_filename")
+    private String photoFilename;
     @Enumerated(EnumType.ORDINAL)
     private Role role;
     private boolean active;
@@ -28,6 +30,18 @@ public class User
             joinColumns = @JoinColumn(name = "user_id"),
             inverseJoinColumns = @JoinColumn(name = "project_id"))
     private Set<Project> projects = new HashSet<>();
+
+    public boolean hasPhoto() {
+        return photoFilename != null;
+    }
+
+    String photoFilename() {
+        return photoFilename;
+    }
+
+    void setPhotoFilename(String photoFilename) {
+        this.photoFilename = photoFilename;
+    }
 
     public String getPassword() {
         return password;

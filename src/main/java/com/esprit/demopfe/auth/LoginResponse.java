@@ -9,10 +9,10 @@ public record LoginResponse(String accessToken, String tokenType, long expiresIn
         return "LoginResponse[token redacted]";
     }
 
-    public record UserResponse(long id, String firstName, String lastName, String email, Role role) {
+    public record UserResponse(long id, String firstName, String lastName, String email, Role role, boolean hasPhoto) {
         static UserResponse from(User user) {
             return new UserResponse(user.getId(), user.getFirstName(), user.getLastName(),
-                    user.getEmail(), user.getRole());
+                    user.getEmail(), user.getRole(), user.hasPhoto());
         }
     }
 }

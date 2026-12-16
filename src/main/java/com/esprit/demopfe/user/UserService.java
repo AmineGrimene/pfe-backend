@@ -48,7 +48,32 @@ public class UserService {
     }
 
     public List<HierarchyNodeResponse> hierarchy(long actorId) {
-        List<HierarchyNodeResponse> nodes = users.findHierarchyNodes();
+        return visibleNodes(actorId, users.findHierarchyNodes());
+    }
+
+    record PhotoChange(User account, String previous) {}
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PhotoChange replaceMyPhoto(long actorId, String filename) {
+        User actor = lockWritesAndFindActor(actorId);
+        String previous = actor.photoFilename();
+        actor.setPhotoFilename(filename);
+        return new PhotoChange(actor, previous);
+    }
+
+    public String visiblePhoto(long actorId, long targetId) {
+        List<User> context = users.findPhotoContext(actorId, targetId);
+        List<HierarchyNodeResponse> nodes = context.stream().map(u -> new HierarchyNodeResponse(
+                u.getId(), u.getFirstName(), u.getLastName(), u.getRole(),
+                u.getManager() == null ? null : u.getManager().getId(),
+                u.isActive(), u.getEmail(), u.hasPhoto())).toList();
+        if (visibleNodes(actorId, nodes).stream().noneMatch(n -> n.id() == targetId && n.hasPhoto())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return context.stream().filter(u -> u.getId() == targetId).findFirst().orElseThrow().photoFilename();
+    }
+
+    private static List<HierarchyNodeResponse> visibleNodes(long actorId, List<HierarchyNodeResponse> nodes) {
         HierarchyNodeResponse actor = nodes.stream()
                 .filter(node -> node.id() == actorId && node.active() && node.role() != null)
                 .findFirst()
@@ -107,6 +132,34 @@ public class UserService {
             }
         }
         return visible;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public User updateMyProfile(long actorId, String firstName, String lastName) {
+        User actor = lockWritesAndFindActor(actorId);
+        actor.setFirstName(firstName);
+        actor.setLastName(lastName);
+        return actor;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void changeMyPassword(long actorId, String currentPassword, String newPassword) {
+        // Run BCrypt before locking the users table. Reload the account under the lock before writing.
+        User snapshot = findUser(actorId);
+        String previousHash = snapshot.getPassword();
+        entityManager.detach(snapshot);
+        if (!passwords.matches(currentPassword, previousHash)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mot de passe actuel incorrect.");
+        }
+        if (currentPassword.equals(newPassword)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choisissez un autre mot de passe.");
+        }
+        String newHash = passwords.encode(newPassword);
+        User actor = lockWritesAndFindActor(actorId);
+        if (!previousHash.equals(actor.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mot de passe actuel incorrect.");
+        }
+        actor.setPassword(newHash);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
