@@ -18,7 +18,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("""
             select new com.esprit.demopfe.user.HierarchyNodeResponse(
-                u.id, u.firstName, u.lastName, u.role, m.id, u.active)
+                u.id, u.firstName, u.lastName, u.role, m.id, u.active, u.email)
             from User u left join u.manager m
             order by u.id
             """)

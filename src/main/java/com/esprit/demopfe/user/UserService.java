@@ -61,7 +61,16 @@ public class UserService {
                 for (HierarchyNodeResponse node : nodes) {
                     if (actor.managerId() != null && node.id() == actor.managerId()
                             && node.active() && node.role() == Role.MANAGER) {
-                        yield List.of(node.withoutManager(), actor);
+                        List<HierarchyNodeResponse> team = new ArrayList<>();
+                        team.add(node.withoutManager());
+                        team.add(actor);
+                        for (HierarchyNodeResponse member : nodes) {
+                            if (member.active() && member.id() != actor.id() && member.id() != node.id()
+                                    && actor.managerId().equals(member.managerId())) {
+                                team.add(member);
+                            }
+                        }
+                        yield team;
                     }
                 }
                 yield List.of(actor.withoutManager());
