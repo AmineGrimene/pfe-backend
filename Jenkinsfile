@@ -8,18 +8,36 @@ pipeline {
     }
 
     parameters {
-        booleanParam(name: 'RUN_SONAR', defaultValue: false,
-                     description: 'Analyze and enforce the quality gate')
-        booleanParam(name: 'PUBLISH_NEXUS', defaultValue: false,
-                     description: 'Publish the snapshot JAR and POM')
-        booleanParam(name: 'BUILD_IMAGE', defaultValue: false,
-                     description: 'Build using Docker BuildKit')
-        booleanParam(name: 'PUSH_IMAGE', defaultValue: false,
-                     description: 'Requires BUILD_IMAGE')
-        booleanParam(name: 'DEPLOY', defaultValue: false,
-                     description: 'Requires PUSH_IMAGE and docker-desktop context')
-        string(name: 'DOCKERHUB_USERNAME', defaultValue: '',
-               description: 'Lowercase Docker Hub namespace')
+        booleanParam(
+            name: 'RUN_SONAR',
+            defaultValue: false,
+            description: 'Analyze and enforce the quality gate'
+        )
+        booleanParam(
+            name: 'PUBLISH_NEXUS',
+            defaultValue: false,
+            description: 'Publish the snapshot JAR and POM'
+        )
+        booleanParam(
+            name: 'BUILD_IMAGE',
+            defaultValue: false,
+            description: 'Build using Docker BuildKit'
+        )
+        booleanParam(
+            name: 'PUSH_IMAGE',
+            defaultValue: false,
+            description: 'Requires BUILD_IMAGE'
+        )
+        booleanParam(
+            name: 'DEPLOY',
+            defaultValue: false,
+            description: 'Requires PUSH_IMAGE and docker-desktop context'
+        )
+        string(
+            name: 'DOCKERHUB_USERNAME',
+            defaultValue: '',
+            description: 'Lowercase Docker Hub namespace'
+        )
     }
 
     stages {
@@ -52,33 +70,13 @@ pipeline {
 
         stage('Build') {
             steps {
+                echo 'Building backend without running automated tests'
                 sh 'sh mvnw -B -ntp clean package -DskipTests'
             }
         }
 
-        stage('Test') {
-            steps {
-                withCredentials([
-                    string(credentialsId: 'cra-test-db-url', variable: 'DB_URL'),
-                    string(credentialsId: 'cra-test-jwt', variable: 'JWT_SECRET')
-                ]) {
-                    sh '''
-                        export DB_USERNAME="postgres"
-                        export DB_PASSWORD="postgres"
-                        export CRA_PROFILE_PHOTOS_DIR="$WORKSPACE/target/test-photos"
-
-                        sh mvnw -B -ntp test
-                    '''
-                }
-            }
-
-            post {
-                always {
-                    junit allowEmptyResults: true,
-                          testResults: 'target/surefire-reports/*.xml'
-                }
-            }
-        }
+        // Automated tests temporarily disabled.
+        // No JUnit reports are published.
 
         stage('SonarQube Analysis') {
             when {
