@@ -78,16 +78,26 @@ pipeline {
         // Automated tests temporarily disabled.
         // No JUnit reports are published.
 
-        stage('SonarQube Analysis') {
-            when {
-                expression { params.RUN_SONAR }
-            }
-            steps {
-                withSonarQubeEnv('SonarQube') {
-                    sh 'sh mvnw -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=demopfe-backend'
-                }
-            }
+
+stage('SonarQube Analysis') {
+    when {
+        expression { params.RUN_SONAR }
+    }
+
+    steps {
+        withSonarQubeEnv('SonarQube') {
+            sh '''
+                sh mvnw -B -ntp -e \
+                  org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                  -Dsonar.projectKey=demopfe-backend \
+                  -Dsonar.projectName=demopfe-backend \
+                  -Dsonar.sources=src/main/java \
+                  -Dsonar.java.binaries=target/classes
+            '''
         }
+    }
+}
+
 
         stage('Quality Gate') {
             when {
