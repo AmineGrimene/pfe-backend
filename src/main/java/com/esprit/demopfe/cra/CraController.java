@@ -29,10 +29,18 @@ public class CraController {
 
     private final CraService cras;
     private final CraPdfService pdfs;
+    private final CraPrefillService prefill;
 
-    public CraController(CraService cras, CraPdfService pdfs) {
+    public CraController(CraService cras, CraPdfService pdfs, CraPrefillService prefill) {
         this.cras = cras;
         this.pdfs = pdfs;
+        this.prefill = prefill;
+    }
+
+    @GetMapping(OWNER_PATH + "/prefill")
+    public CraPrefillResponse prefill(@PathVariable int year, @PathVariable int month,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        return prefill.suggest(Long.parseLong(jwt.getSubject()), year, month);
     }
 
     @GetMapping("/api/cra")

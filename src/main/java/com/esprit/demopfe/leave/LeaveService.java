@@ -230,6 +230,18 @@ public class LeaveService {
         return balances.findByUserIdAndYear(employeeId, year).map(LeaveBalance::getAllocatedDays).orElse(ZERO);
     }
 
+    // A pending request blocks the whole date until the manager decides.
+    public Map<LocalDate, Integer> blockedHalfDaysForCra(long employeeId, int year) {
+        Map<LocalDate, Integer> blocked = new HashMap<>();
+        for (LeaveRequest request : activeRequests(employeeId, year)) {
+            int units = request.getStatus() == EN_ATTENTE ? 2 : request.halfDaysPerDate();
+            for (LocalDate date : request.dates()) {
+                blocked.merge(date, units, Integer::sum);
+            }
+        }
+        return blocked;
+    }
+
     private List<LeaveRequest> activeRequests(long employeeId, int year) {
         return requests.findByEmployeeIdAndStartDateBetweenAndStatusIn(employeeId,
                 LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), List.of(EN_ATTENTE, APPROUVEE));

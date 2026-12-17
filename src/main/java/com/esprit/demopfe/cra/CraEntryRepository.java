@@ -13,6 +13,17 @@ public interface CraEntryRepository extends JpaRepository<CraEntry, Long> {
     List<CraEntry> findAllByCraIdOrderByDateAscIdAsc(long craId);
 
     @Query("""
+            select e from CraEntry e
+            join fetch e.activity
+            join fetch e.project
+            where e.cra.user.id = :ownerId and e.cra.status = :status
+              and e.date >= :start and e.date < :end
+            order by e.date, e.project.id, e.activity.id
+            """)
+    List<CraEntry> findHistoryEntries(@Param("ownerId") long ownerId, @Param("status") CraStatus status,
+                                      @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @Query("""
             select new com.esprit.demopfe.cra.CraPdfData$Line(
                 entry.date, project.name, activity.name, activity.type, entry.fraction, entry.comment)
             from CraEntry entry

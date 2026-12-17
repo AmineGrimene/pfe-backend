@@ -399,7 +399,7 @@ public class CraService {
         }
     }
 
-    private static YearMonth period(int year, int month) {
+    static YearMonth period(int year, int month) {
         if (year < 1 || year > 9999 || month < 1 || month > 12) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Période invalide.");
         }
@@ -424,7 +424,7 @@ public class CraService {
         return owner;
     }
 
-    private static void requireEditable(Cra cra) {
+    static void requireEditable(Cra cra) {
         if (cra.getStatus() != CraStatus.BROUILLON && cra.getStatus() != CraStatus.REJETE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Seul un CRA brouillon ou rejeté est modifiable.");
         }
