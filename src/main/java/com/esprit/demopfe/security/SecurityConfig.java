@@ -4,6 +4,8 @@ import com.esprit.demopfe.auth.AuthService;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -12,9 +14,11 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.*;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -68,6 +72,25 @@ public class SecurityConfig {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer), audience, required));
         return decoder;
+    }
+
+    // Keep the scrape token outside the API's JWT authentication chain.
+    @Bean
+    @Order(1)
+    SecurityFilterChain monitoring(HttpSecurity http, @Value("${METRICS_TOKEN:}") String token) throws Exception {
+        byte[] expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
+        return http.securityMatcher("/actuator", "/actuator/**")
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(routes -> routes
+                        .requestMatchers(HttpMethod.GET, "/actuator/health/liveness",
+                                "/actuator/health/readiness").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").access((auth, context) -> {
+                            String header = context.getRequest().getHeader("Authorization");
+                            return new AuthorizationDecision(!token.isBlank() && header != null
+                                    && MessageDigest.isEqual(expected, header.getBytes(StandardCharsets.UTF_8)));
+                        })
+                        .anyRequest().denyAll())
+                .build();
     }
 
     @Bean SecurityFilterChain security(HttpSecurity http, AuthService accounts,

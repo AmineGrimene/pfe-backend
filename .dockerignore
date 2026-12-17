@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pom.xml
+!mvnw
+!.mvn/wrapper/maven-wrapper.properties
+!src/main/java/**/*.java
+!src/main/resources/application.properties
+!src/main/resources/pdf/NotoSans-Regular.ttf
+!src/main/resources/pdf/OFL-NotoSans.txt
