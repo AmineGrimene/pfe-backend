@@ -88,6 +88,17 @@ public class CraController {
         }
     }
 
+    @PutMapping(OWNER_PATH + "/entries/batch")
+    public ResponseEntity<?> updateBatch(@PathVariable int year, @PathVariable int month,
+                                         @Valid @RequestBody CraBatchUpdateRequest request,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        try {
+            return ResponseEntity.ok(cras.updateBatch(Long.parseLong(jwt.getSubject()), year, month, request));
+        } catch (ResponseStatusException ex) {
+            return ResponseEntity.of(ex.getBody()).build();
+        }
+    }
+
     @PutMapping(OWNER_PATH + "/entries/{entryId}")
     public CraEntryResponse update(@PathVariable int year, @PathVariable int month, @PathVariable long entryId,
                                    @Valid @RequestBody CraEntryRequest request,

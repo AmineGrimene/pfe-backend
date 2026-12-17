@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -97,7 +98,8 @@ public class CraService {
         Cra cra = cras.findByUserIdAndYearAndMonth(actorId, period.getYear(), period.getMonthValue())
                 .orElseGet(() -> cras.save(new Cra(owner, period)));
         requireEditable(cra);
-        EntryContext context = resolveContext(owner, null, null, requests.get(0));
+        CraEntryRequest first = requests.get(0);
+        EntryContext context = resolveContext(owner, null, null, first.projectId(), first.activityId());
         List<CraEntry> created = new ArrayList<>();
         for (CraEntryRequest request : requests) {
             CraEntry entry = new CraEntry(cra);
@@ -115,9 +117,57 @@ public class CraService {
         Cra cra = findCra(actorId, period);
         CraEntry entry = findEntry(cra, entryId);
         requireEditable(cra);
-        EntryContext context = resolveContext(owner, entry.getProject(), entry.getActivity(), request);
+        EntryContext context = resolveContext(owner, entry.getProject(), entry.getActivity(),
+                request.projectId(), request.activityId());
         updateEntry(cra, entry, request, context);
         return entry.toResponse();
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<CraEntryResponse> updateBatch(long actorId, int year, int month, CraBatchUpdateRequest batch) {
+        YearMonth period = period(year, month);
+        var ids = new HashSet<>(batch.entryIds());
+        if (ids.size() != batch.entryIds().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identifiant de déclaration répété.");
+        }
+
+        User owner = requireEligibleOwner(userService.lockWritesAndFindActor(actorId));
+        Cra cra = findCra(actorId, period);
+        requireEditable(cra);
+
+        var selected = new HashMap<Long, CraEntry>();
+        var unchangedByDate = new HashMap<LocalDate, List<CraEntry>>();
+        for (CraEntry entry : entries.findAllByCraIdOrderByDateAscIdAsc(cra.getId())) {
+            if (ids.contains(entry.getId())) {
+                selected.put(entry.getId(), entry);
+            } else {
+                unchangedByDate.computeIfAbsent(entry.getDate(), date -> new ArrayList<>()).add(entry);
+            }
+        }
+        if (selected.size() != ids.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Déclaration introuvable.");
+        }
+
+        var dates = new HashSet<LocalDate>();
+        for (CraEntry entry : selected.values()) {
+            LocalDate date = entry.getDate();
+            CraEntryRequest request = batch.forDate(date);
+            validateRequest(period, request);
+            // All selected lines receive the same project/activity pair.
+            if (!dates.add(date)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Déclarations en double le " + date + ".");
+            }
+            validateDay(request, unchangedByDate.getOrDefault(date, List.of()));
+        }
+
+        EntryContext context = resolveContext(owner, null, null, batch.projectId(), batch.activityId());
+        var result = new ArrayList<CraEntryResponse>();
+        for (long id : batch.entryIds()) {
+            CraEntry entry = selected.get(id);
+            entry.update(batch.forDate(entry.getDate()), context.project(), context.activity());
+            result.add(entry.toResponse());
+        }
+        return result;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -297,15 +347,14 @@ public class CraService {
 
     private record EntryContext(Project project, Activity activity) {}
 
-    private EntryContext resolveContext(User owner, Project project, Activity activity, CraEntryRequest request) {
+    private EntryContext resolveContext(User owner, Project project, Activity activity, Long projectId, long activityId) {
         // The users lock is already held. Lock any new project before any new activity.
-        Long projectId = request.projectId();
         boolean projectChanged = !Objects.equals(project == null ? null : project.getId(), projectId);
         if (projectChanged) {
             project = projectId == null ? null : projects.findProjectById(projectId).orElse(null);
         }
-        if (activity == null || activity.getId() != request.activityId()) {
-            activity = activities.findActivityById(request.activityId()).orElseThrow(() ->
+        if (activity == null || activity.getId() != activityId) {
+            activity = activities.findActivityById(activityId).orElseThrow(() ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Activité introuvable."));
             if (!activity.isActive()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "L’activité doit être active.");
@@ -330,8 +379,13 @@ public class CraService {
     }
 
     private void updateEntry(Cra cra, CraEntry entry, CraEntryRequest request, EntryContext context) {
+        validateDay(request, entries.findAllByCraIdAndDateAndIdNot(cra.getId(), request.date(), entry.getId()));
+        entry.update(request, context.project(), context.activity());
+    }
+
+    private static void validateDay(CraEntryRequest request, List<CraEntry> others) {
         BigDecimal total = request.fraction();
-        for (CraEntry other : entries.findAllByCraIdAndDateAndIdNot(cra.getId(), request.date(), entry.getId())) {
+        for (CraEntry other : others) {
             if (other.getActivity().getId() == request.activityId()
                     && Objects.equals(other.getProjectId(), request.projectId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -343,7 +397,6 @@ public class CraService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Le total dépasse une journée le " + request.date() + ".");
         }
-        entry.update(request, context.project(), context.activity());
     }
 
     private static YearMonth period(int year, int month) {

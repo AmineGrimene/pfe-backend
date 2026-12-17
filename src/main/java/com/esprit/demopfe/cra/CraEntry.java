@@ -53,6 +53,10 @@ public class CraEntry {
         return id;
     }
 
+    LocalDate getDate() {
+        return date;
+    }
+
     Project getProject() {
         return project;
     }
