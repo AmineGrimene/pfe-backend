@@ -78,6 +78,31 @@ pipeline {
         // Automated tests temporarily disabled.
         // No JUnit reports are published.
 
+stage('Check SonarQube Connection') {
+    when {
+        expression { params.RUN_SONAR }
+    }
+    steps {
+        withSonarQubeEnv('SonarQube') {
+            sh '''
+                echo "SonarQube URL: $SONAR_HOST_URL"
+
+                echo "Checking SonarQube status..."
+                curl -fsS --max-time 15 \
+                  "$SONAR_HOST_URL/api/system/status"
+
+                echo ""
+                if [ -n "$SONAR_AUTH_TOKEN" ]; then
+                    echo "SonarQube token: configured"
+                else
+                    echo "SonarQube token: MISSING"
+                    exit 1
+                fi
+            '''
+        }
+    }
+}
+
 
 stage('SonarQube Analysis') {
     when {
