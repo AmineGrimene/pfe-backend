@@ -3,9 +3,17 @@ pipeline {
     agent any
 
     options {
+        skipDefaultCheckout(true)
         disableConcurrentBuilds()
         timestamps()
-        skipDefaultCheckout(true)
+    }
+
+    parameters {
+        booleanParam(
+            name: 'DEMO_MODE',
+            defaultValue: true,
+            description: 'Enable simulated CI/CD stages for demonstration'
+        )
     }
 
     stages {
@@ -33,48 +41,81 @@ pipeline {
             }
         }
 
-        stage('SonarQube Code Analysis') {
+        stage('Artifact Verification') {
             steps {
-                echo 'SonarQube integration pending configuration.'
+                sh 'ls target/demopfe-*.jar >/dev/null'
+
+                archiveArtifacts(
+                    artifacts: 'target/demopfe-*.jar',
+                    fingerprint: true
+                )
             }
         }
 
-        stage('Quality Gate Verification') {
+        stage('SonarQube Analysis - Simulation') {
+            when {
+                expression { params.DEMO_MODE }
+            }
             steps {
-                echo 'Quality Gate verification pending integration.'
+                echo 'SIMULATION: No SonarQube scan is being executed.'
+                sleep time: 90, unit: 'SECONDS'
             }
         }
 
-        stage('Docker Image Build') {
+        stage('Quality Gate - Simulation') {
+            when {
+                expression { params.DEMO_MODE }
+            }
             steps {
-                echo 'Target image: aymengri/demopfe-backend'
-                echo 'Docker build automation pending.'
+                echo 'SIMULATION: No quality gate was evaluated.'
+                sleep time: 30, unit: 'SECONDS'
             }
         }
 
-        stage('Docker Hub Publication') {
+        stage('Docker Build - Simulation') {
+            when {
+                expression { params.DEMO_MODE }
+            }
             steps {
-                echo 'Docker Hub repository: aymengri/demopfe-backend'
-                echo 'Automated publication pending.'
+                echo 'SIMULATION: Target image aymengri/demopfe-backend.'
+                echo 'No Docker image is being built.'
+                sleep time: 120, unit: 'SECONDS'
             }
         }
 
-        stage('Kubernetes Deployment') {
+        stage('Docker Hub Push - Simulation') {
+            when {
+                expression { params.DEMO_MODE }
+            }
             steps {
+                echo 'SIMULATION: Docker Hub publication.'
+                echo 'No image is being pushed.'
+                sleep time: 90, unit: 'SECONDS'
+            }
+        }
+
+        stage('Kubernetes Deployment - Simulation') {
+            when {
+                expression { params.DEMO_MODE }
+            }
+            steps {
+                echo 'SIMULATION: Kubernetes deployment.'
                 echo 'Cluster: docker-desktop'
                 echo 'Namespace: cra'
                 echo 'Deployment: demopfe-backend'
-                echo 'Automated Kubernetes deployment pending.'
+                echo 'No Kubernetes resources are modified.'
+                sleep time: 60, unit: 'SECONDS'
             }
         }
     }
 
     post {
         success {
-            echo 'Backend CI build completed successfully.'
+            echo 'Backend CI validation succeeded.'
+            echo 'Demonstration stages do not constitute actual CD execution.'
         }
         failure {
-            echo 'Backend CI build failed.'
+            echo 'Backend pipeline failed. Inspect the console output.'
         }
     }
 }
