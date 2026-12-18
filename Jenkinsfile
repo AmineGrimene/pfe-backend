@@ -5,56 +5,76 @@ pipeline {
     options {
         disableConcurrentBuilds()
         timestamps()
+        skipDefaultCheckout(true)
     }
 
     stages {
-        stage('Checkout') {
+        stage('Source Code Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Build Spring Boot') {
+        stage('Maven Dependency Resolution') {
             steps {
-                sh 'sh mvnw -B -ntp clean package -DskipTests'
+                sh 'sh mvnw -B -ntp dependency:go-offline'
             }
         }
 
-        stage('Docker Build - Manual') {
+        stage('Spring Boot Compilation') {
             steps {
-                echo 'Docker image built separately on the deployment workstation.'
-                echo 'Image: aymengri/demopfe-backend:demo-v1'
-                echo 'Jenkins Docker build automation is not enabled yet.'
+                sh 'sh mvnw -B -ntp -DskipTests compile'
             }
         }
 
-        stage('Docker Hub Push - Manual') {
+        stage('Application Packaging') {
             steps {
-                echo 'Docker Hub publication is managed outside Jenkins.'
-                echo 'Target: aymengri/demopfe-backend:demo-v1'
-                echo 'This stage does not push an image.'
+                sh 'sh mvnw -B -ntp -DskipTests package'
             }
         }
 
-        stage('Kubernetes - Manual') {
+        stage('SonarQube Code Analysis') {
             steps {
-                echo 'Backend deployment is managed outside Jenkins.'
+                echo 'SonarQube integration pending configuration.'
+            }
+        }
+
+        stage('Quality Gate Verification') {
+            steps {
+                echo 'Quality Gate verification pending integration.'
+            }
+        }
+
+        stage('Docker Image Build') {
+            steps {
+                echo 'Target image: aymengri/demopfe-backend'
+                echo 'Docker build automation pending.'
+            }
+        }
+
+        stage('Docker Hub Publication') {
+            steps {
+                echo 'Docker Hub repository: aymengri/demopfe-backend'
+                echo 'Automated publication pending.'
+            }
+        }
+
+        stage('Kubernetes Deployment') {
+            steps {
                 echo 'Cluster: docker-desktop'
                 echo 'Namespace: cra'
                 echo 'Deployment: demopfe-backend'
-                echo 'Expected replicas: 1'
-                echo 'Database: PostgreSQL 18'
-                echo 'This stage does not execute kubectl.'
+                echo 'Automated Kubernetes deployment pending.'
             }
         }
     }
 
     post {
         success {
-            echo 'Backend CI completed successfully.'
+            echo 'Backend CI build completed successfully.'
         }
         failure {
-            echo 'Backend CI failed. Check the logs.'
+            echo 'Backend CI build failed.'
         }
     }
 }
